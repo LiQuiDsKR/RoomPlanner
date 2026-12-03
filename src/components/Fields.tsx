@@ -1,0 +1,102 @@
+import { useState, type ReactNode } from 'react'
+import { formatCm } from '../geometry'
+
+interface NumberFieldProps {
+  label: string
+  value: number
+  onCommit: (n: number) => void
+  suffix?: string
+  min?: number
+  max?: number
+}
+
+/** Numeric input that commits on Enter or blur, so typing does not flood the undo history. */
+export function NumberField({ label, value, onCommit, suffix, min = -Infinity, max = Infinity }: NumberFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const text = draft ?? formatCm(value)
+
+  const commit = () => {
+    if (draft === null) return
+    const n = parseFloat(draft.replace(',', '.'))
+    setDraft(null)
+    if (Number.isFinite(n)) {
+      const v = Math.min(max, Math.max(min, n))
+      if (Math.abs(v - value) > 1e-9) onCommit(v)
+    }
+  }
+
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <span className="field-box">
+        <input
+          inputMode="decimal"
+          value={text}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              commit()
+              e.currentTarget.blur()
+            } else if (e.key === 'Escape') {
+              setDraft(null)
+              e.currentTarget.blur()
+            }
+          }}
+        />
+        {suffix && <em>{suffix}</em>}
+      </span>
+    </label>
+  )
+}
+
+export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="section">
+      <header className="section-head">
+        <h3>{title}</h3>
+        {aside}
+      </header>
+      {children}
+    </section>
+  )
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (v: T) => void
+  label: string
+}) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="toggle-track" aria-hidden="true" />
+      <span>{label}</span>
+    </label>
+  )
+}
