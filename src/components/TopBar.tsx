@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Editor } from './Canvas'
 import { FileIcon, FitIcon, Logo, RedoIcon, UndoIcon } from './icons'
+import { TemplateForm } from './TemplateForm'
 
 interface Props {
   name: string
@@ -15,11 +16,13 @@ interface Props {
   onOpen: (file: File) => void
   onSaveJSON: () => void
   onSaveImage: () => void
+  onLoadTemplate: (code: string) => boolean
 }
 
 export function TopBar(props: Props) {
   const { name, edit, onRename, canUndo, canRedo, onUndo, onRedo, onFit } = props
   const [menuOpen, setMenuOpen] = useState(false)
+  const [showTemplate, setShowTemplate] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -81,7 +84,10 @@ export function TopBar(props: Props) {
             className="icon-btn menu-trigger"
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            onClick={() => setMenuOpen((v) => !v)}
+            onClick={() => {
+              setMenuOpen((v) => !v)
+              setShowTemplate(false)
+            }}
           >
             <FileIcon />
             <span className="menu-label">파일</span>
@@ -94,6 +100,26 @@ export function TopBar(props: Props) {
               <button type="button" role="menuitem" onClick={run(() => fileRef.current?.click())}>
                 파일 불러오기
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                aria-expanded={showTemplate}
+                onClick={() => setShowTemplate((v) => !v)}
+              >
+                템플릿 코드로 불러오기
+              </button>
+              {showTemplate && (
+                <div className="menu-template">
+                  <TemplateForm
+                    autoFocus
+                    onLoad={(code) => {
+                      const ok = props.onLoadTemplate(code)
+                      if (ok) setMenuOpen(false)
+                      return ok
+                    }}
+                  />
+                </div>
+              )}
               <hr />
               <button type="button" role="menuitem" onClick={run(props.onSaveJSON)}>
                 도면 파일로 저장 (.json)

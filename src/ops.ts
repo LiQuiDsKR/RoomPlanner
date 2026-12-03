@@ -1,6 +1,6 @@
 import { catalogItem } from './catalog'
 import { add, cleanVec, mul, normalizeDeg, samePoint, signedArea, sub, wallDir } from './geometry'
-import type { Furniture, Opening, OpeningKind, Plan, Selection, Vec, Wall, WallSide } from './types'
+import type { Furniture, Label, Opening, OpeningKind, Plan, Selection, Vec, Wall, WallSide } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
@@ -168,12 +168,27 @@ export function nudgeFurniture(plan: Plan, id: string, delta: Vec): Plan {
   return updateFurniture(plan, id, p)
 }
 
+/* ---------- labels ---------- */
+
+export function addLabel(plan: Plan, l: Label): Plan {
+  return { ...plan, labels: [...plan.labels, l] }
+}
+
+export function updateLabel(plan: Plan, id: string, patch: Partial<Label>): Plan {
+  return { ...plan, labels: plan.labels.map((l) => (l.id === id ? { ...l, ...patch } : l)) }
+}
+
+export function deleteLabel(plan: Plan, id: string): Plan {
+  return { ...plan, labels: plan.labels.filter((l) => l.id !== id) }
+}
+
 /* ---------- selection ---------- */
 
 export function deleteSelection(plan: Plan, sel: Selection): Plan {
   if (!sel) return plan
   if (sel.kind === 'wall') return deleteWall(plan, sel.id)
   if (sel.kind === 'opening') return deleteOpening(plan, sel.id)
+  if (sel.kind === 'label') return deleteLabel(plan, sel.id)
   return deleteFurniture(plan, sel.id)
 }
 
@@ -181,6 +196,7 @@ export function selectionExists(plan: Plan, sel: Selection) {
   if (!sel) return false
   if (sel.kind === 'wall') return plan.walls.some((w) => w.id === sel.id)
   if (sel.kind === 'opening') return plan.openings.some((o) => o.id === sel.id)
+  if (sel.kind === 'label') return plan.labels.some((l) => l.id === sel.id)
   return plan.furniture.some((f) => f.id === sel.id)
 }
 

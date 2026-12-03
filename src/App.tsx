@@ -6,6 +6,8 @@ import { ActionBar } from './components/ActionBar'
 import { ChevronIcon } from './components/icons'
 import { Inspector, QuickRoom } from './components/Inspector'
 import { Library } from './components/Library'
+import { TemplateForm } from './components/TemplateForm'
+import { findTemplate } from './templates'
 import { Toolbar } from './components/Toolbar'
 import { TopBar } from './components/TopBar'
 import { exportPlanImage } from './exportImage'
@@ -29,6 +31,7 @@ import { historyReducer, initHistory } from './history'
 import { isPhoneLayout } from './hooks'
 import {
   addFurniture,
+  addLabel,
   addOpening,
   addWalls,
   deleteSelection,
@@ -288,6 +291,10 @@ export default function App() {
       const w = o && plan.walls.find((x) => x.id === o.wallId)
       return o && w ? add(w.a, mul(wallDir(w), openingCenterOffset(o, w))) : null
     }
+    if (sel?.kind === 'label') {
+      const l = plan.labels.find((x) => x.id === sel.id)
+      return l ? { x: l.x, y: l.y } : null
+    }
     return null
   }
 
@@ -326,6 +333,23 @@ export default function App() {
     setToolState('select')
     fitTo(p)
     notify(message, true)
+  }
+
+  const addLabelAtCenter = () => {
+    const p = snapToGrid(viewCenter(), 5)
+    const id = uid()
+    edit.apply((pl) => addLabel(pl, { id, text: '방 이름', x: p.x, y: p.y }))
+    setToolState('select')
+    setSelection({ kind: 'label', id })
+    setTab('inspector')
+  }
+
+  const loadTemplate = (code: string) => {
+    const t = findTemplate(code)
+    if (!t) return false
+    loadNew(t.build(), `템플릿 ${t.code} "${t.title}"을 불러왔어요. 가구는 자유롭게 옮기고 추가하세요.`)
+    setSheetOpen(false)
+    return true
   }
 
   const openFile = async (file: File) => {
@@ -443,6 +467,7 @@ export default function App() {
     }
     if (sel?.kind === 'wall') return '벽 선택됨'
     if (sel?.kind === 'opening') return '문 또는 창문 선택됨'
+    if (sel?.kind === 'label') return '글자 선택됨'
     return ''
   })()
 
@@ -461,6 +486,7 @@ export default function App() {
         onOpen={openFile}
         onSaveJSON={() => downloadPlanJSON(plan)}
         onSaveImage={saveImage}
+        onLoadTemplate={loadTemplate}
       />
 
       <Toolbar
@@ -503,6 +529,10 @@ export default function App() {
               <h2>방 크기부터 입력해 보세요</h2>
               <p>줄자로 잰 방 안쪽 치수를 넣으면 벽이 생겨요. 모양이 복잡하면 왼쪽 벽 도구로 직접 그려도 돼요.</p>
               <QuickRoom onQuickRoom={onQuickRoom} />
+              <div className="empty-divider">
+                <span>또는</span>
+              </div>
+              <TemplateForm onLoad={loadTemplate} />
             </div>
           </div>
         )}
@@ -598,6 +628,8 @@ export default function App() {
               onFinishDraft={finishDraft}
               onQuickRoom={onQuickRoom}
               onAddOpeningOnWall={onAddOpeningOnWall}
+              onAddLabel={addLabelAtCenter}
+              onLoadTemplate={loadTemplate}
             />
           )}
         </div>

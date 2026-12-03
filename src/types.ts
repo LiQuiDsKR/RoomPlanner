@@ -48,12 +48,21 @@ export interface Furniture {
   color: string
 }
 
+/** Free text on the plan, such as a room name. */
+export interface Label {
+  id: string
+  text: string
+  x: number
+  y: number
+}
+
 export interface Plan {
   version: 1
   name: string
   walls: Wall[]
   openings: Opening[]
   furniture: Furniture[]
+  labels: Label[]
 }
 
 export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'measure'
@@ -62,6 +71,7 @@ export type Selection =
   | { kind: 'wall'; id: string }
   | { kind: 'furniture'; id: string }
   | { kind: 'opening'; id: string }
+  | { kind: 'label'; id: string }
   | null
 
 /** screen = world * s + t */

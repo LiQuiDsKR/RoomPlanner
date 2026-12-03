@@ -18,7 +18,7 @@ import {
   wallSpan,
 } from '../geometry'
 import { ALERT, COBALT, FLOOR, FONT, GLASS, INK } from '../palette'
-import type { Furniture, Opening, Plan, Vec, Wall } from '../types'
+import type { Furniture, Label, Opening, Plan, Vec, Wall } from '../types'
 import { FurnitureGlyph } from './FurnitureGlyph'
 
 interface Props {
@@ -48,10 +48,15 @@ export const PlanDrawing = memo(function PlanDrawing({ plan, s, showDims, collis
   const fs = 11 / s
   const rugs = plan.furniture.filter((f) => isFloorItem(f.type))
   const items = plan.furniture.filter((f) => !isFloorItem(f.type))
-  const obstacles = useMemo(
-    () => plan.furniture.filter((f) => !isFloorItem(f.type)).map((f) => furnitureCorners(f)),
-    [plan.furniture],
-  )
+  const obstacles = useMemo(() => {
+    const boxes = plan.furniture.filter((f) => !isFloorItem(f.type)).map((f) => furnitureCorners(f))
+    // keep the area text clear of room-name labels too
+    for (const l of plan.labels) {
+      const { w, h } = labelBox(l, s)
+      boxes.push(furnitureCorners({ x: l.x, y: l.y, w: w * 1.6, d: h * 2.2, rotation: 0 }))
+    }
+    return boxes
+  }, [plan.furniture, plan.labels, s])
 
   return (
     <g fontFamily={FONT}>
@@ -120,9 +125,45 @@ export const PlanDrawing = memo(function PlanDrawing({ plan, s, showDims, collis
       {items.map((f) => (
         <FurnitureItem key={f.id} f={f} s={s} colliding={collisions.has(f.id)} />
       ))}
+
+      {plan.labels.map((l) => (
+        <LabelMark key={l.id} l={l} s={s} />
+      ))}
     </g>
   )
 })
+
+/** On-screen size of a label, in world units, for hit areas and the selection box. */
+export function labelBox(l: Label, s: number) {
+  const fs = 12.5 / s
+  const w = Math.max(2, [...l.text].reduce((sum, ch) => sum + (/[\u3131-\uD79D]/.test(ch) ? 1 : 0.6), 0)) * fs + 12 / s
+  return { fs, w, h: fs * 1.7 }
+}
+
+function LabelMark({ l, s }: { l: Label; s: number }) {
+  const { fs, w, h } = labelBox(l, s)
+  return (
+    <g data-kind="label" data-id={l.id}>
+      <rect x={l.x - w / 2} y={l.y - h / 2} width={w} height={h} fill="transparent" />
+      <text
+        x={l.x}
+        y={l.y}
+        fontSize={fs}
+        fontWeight={600}
+        fill={INK}
+        fillOpacity={0.78}
+        textAnchor="middle"
+        dominantBaseline="central"
+        stroke={FLOOR}
+        strokeWidth={4 / s}
+        paintOrder="stroke"
+        strokeLinejoin="round"
+      >
+        {l.text}
+      </text>
+    </g>
+  )
+}
 
 function FurnitureItem({ f, s, colliding }: { f: Furniture; s: number; colliding: boolean }) {
   const fs = 11 / s

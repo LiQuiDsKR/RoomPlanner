@@ -64,6 +64,16 @@ export function ActionBar({ plan, selection, onRotate, onDuplicate, onDelete, on
         <Act icon={<TrashIcon />} label="삭제" onClick={onDelete} danger />
       </>
     )
+  } else if (selection.kind === 'label') {
+    const l = plan.labels.find((x) => x.id === selection.id)
+    if (!l) return null
+    title = `글자 "${l.text}"`
+    actions = (
+      <>
+        <Act icon={<EditIcon />} label="글자 수정" onClick={() => onEdit('label-text')} />
+        <Act icon={<TrashIcon />} label="삭제" onClick={onDelete} danger />
+      </>
+    )
   } else {
     const o = plan.openings.find((x) => x.id === selection.id)
     if (!o) return null

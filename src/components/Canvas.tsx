@@ -31,11 +31,11 @@ import {
   wallPolygon,
   wallSpan,
 } from '../geometry'
-import { moveEndpoint, translateWall, updateFurniture, updateOpening } from '../ops'
+import { moveEndpoint, translateWall, updateFurniture, updateLabel, updateOpening } from '../ops'
 import { COBALT, FLOOR, INK } from '../palette'
 import type { OpeningKind, Plan, Selection, Tool, Vec, View, Wall, WallDraft } from '../types'
 import { useCoarsePointer } from '../hooks'
-import { PlanDrawing } from './PlanDrawing'
+import { labelBox, PlanDrawing } from './PlanDrawing'
 
 export interface Editor {
   apply: (fn: (p: Plan) => Plan) => void
@@ -59,6 +59,7 @@ type Hit = { kind: string; id: string } | null
 type Drag =
   | { kind: 'tap'; start: Vec; startView: View; moved: boolean; alt: boolean; panOnly: boolean; hit: Hit }
   | { kind: 'furniture'; id: string; startWorld: Vec; startScreen: Vec; orig: Vec; moved: boolean; touch: boolean }
+  | { kind: 'label'; id: string; startWorld: Vec; startScreen: Vec; orig: Vec; moved: boolean; touch: boolean }
   | { kind: 'rotate'; id: string; center: Vec }
   | { kind: 'wall'; id: string; startWorld: Vec; startScreen: Vec; base: Plan; moved: boolean }
   | { kind: 'endpoint'; id: string; end: 'a' | 'b'; base: Plan; fixed: Vec; from: Vec }
@@ -68,7 +69,7 @@ type Drag =
   | { kind: 'pinch'; startDist: number; startMid: Vec; startView: View }
   | { kind: 'aim' }
 
-const EDIT_DRAGS = new Set(['furniture', 'rotate', 'wall', 'endpoint', 'opening'])
+const EDIT_DRAGS = new Set(['furniture', 'label', 'rotate', 'wall', 'endpoint', 'opening'])
 
 interface Props {
   plan: Plan
@@ -359,6 +360,23 @@ export function Canvas(props: Props) {
           return
         }
       }
+      if (hit?.kind === 'label') {
+        const l = plan.labels.find((x) => x.id === hit.id)
+        if (l) {
+          onSelect({ kind: 'label', id: l.id })
+          edit.begin()
+          drag.current = {
+            kind: 'label',
+            id: l.id,
+            startWorld: world,
+            startScreen: sp,
+            orig: { x: l.x, y: l.y },
+            moved: false,
+            touch: e.pointerType === 'touch',
+          }
+          return
+        }
+      }
       // On touch, walls and openings must be selected before they can be dragged,
       // so a one-finger pan that starts on a wall does not move it.
       const touchLocked =
@@ -471,6 +489,14 @@ export function Canvas(props: Props) {
         edit.apply((p) => updateFurniture(p, d.id, pos))
         return
       }
+      case 'label': {
+        if (!d.moved && dist(sp, d.startScreen) < (d.touch ? 6 : 3)) return
+        d.moved = true
+        const raw = add(d.orig, sub(world, d.startWorld))
+        const pos = snap && !alt ? snapToGrid(raw, 5) : roundVec(raw)
+        edit.apply((p) => updateLabel(p, d.id, pos))
+        return
+      }
       case 'rotate': {
         const raw = rad2deg(Math.atan2(world.y - d.center.y, world.x - d.center.x)) + 90
         const rotation = snap && !alt ? roundTo(raw, 15) : Math.round(raw)
@@ -519,7 +545,7 @@ export function Canvas(props: Props) {
 
   const handleTap = (world: Vec, alt: boolean, hit: Hit) => {
     if (tool === 'select') {
-      if (hit && (hit.kind === 'wall' || hit.kind === 'opening' || hit.kind === 'furniture')) {
+      if (hit && (hit.kind === 'wall' || hit.kind === 'opening' || hit.kind === 'furniture' || hit.kind === 'label')) {
         onSelect({ kind: hit.kind, id: hit.id })
       } else onSelect(null)
     }
@@ -598,6 +624,8 @@ export function Canvas(props: Props) {
   const selWall = selection?.kind === 'wall' ? plan.walls.find((w) => w.id === selection.id) : undefined
   const selOpening = selection?.kind === 'opening' ? plan.openings.find((o) => o.id === selection.id) : undefined
   const selOpeningWall = selOpening && plan.walls.find((w) => w.id === selOpening.wallId)
+  const selLabel = selection?.kind === 'label' ? plan.labels.find((l) => l.id === selection.id) : undefined
+  const selLabelBox = selLabel && labelBox(selLabel, s)
   const ghostWall = ghost && (tool === 'door' || tool === 'window') ? plan.walls.find((w) => w.id === ghost.wallId) : undefined
 
   const scaleBar = [10, 20, 50, 100, 200, 500, 1000, 2000].find((cm) => cm * s >= 64) ?? 2000
@@ -728,6 +756,21 @@ export function Canvas(props: Props) {
                   </>
                 )}
               </g>
+            )}
+
+            {selLabel && selLabelBox && (
+              <rect
+                x={selLabel.x - selLabelBox.w / 2 - 3 / s}
+                y={selLabel.y - selLabelBox.h / 2 - 3 / s}
+                width={selLabelBox.w + 6 / s}
+                height={selLabelBox.h + 6 / s}
+                rx={4 / s}
+                fill="none"
+                stroke={COBALT}
+                strokeWidth={2}
+                vectorEffect={NS}
+                pointerEvents="none"
+              />
             )}
 
             {ghostWall && ghost && (

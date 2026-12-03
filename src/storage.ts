@@ -1,10 +1,10 @@
 import { uid } from './ops'
-import type { Furniture, Opening, Plan, Vec, Wall, WallSide } from './types'
+import type { Furniture, Label, Opening, Plan, Vec, Wall, WallSide } from './types'
 
 const KEY = 'roomplanner.plan.v1'
 
 export function emptyPlan(): Plan {
-  return { version: 1, name: '내 방', walls: [], openings: [], furniture: [] }
+  return { version: 1, name: '내 방', walls: [], openings: [], furniture: [], labels: [] }
 }
 
 const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
@@ -65,7 +65,14 @@ export function parsePlan(data: unknown): Plan | null {
     })
   }
 
-  return { version: 1, name: str(raw.name, '내 방').slice(0, 60), walls, openings, furniture }
+  const labels: Label[] = []
+  for (const l of list(raw.labels)) {
+    const text = str(l.text, '').slice(0, 30)
+    if (!text) continue
+    labels.push({ id: str(l.id, uid()), text, x: num(l.x, 0), y: num(l.y, 0) })
+  }
+
+  return { version: 1, name: str(raw.name, '내 방').slice(0, 60), walls, openings, furniture, labels }
 }
 
 export function loadPlan(): Plan {

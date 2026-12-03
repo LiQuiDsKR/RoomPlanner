@@ -5,10 +5,12 @@ import {
   setWallAngle,
   setWallLength,
   updateFurniture,
+  updateLabel,
   updateOpening,
   updateWall,
 } from '../ops'
-import type { Furniture, Opening, OpeningKind, Plan, Selection, Tool, Wall, WallDraft } from '../types'
+import type { Furniture, Label, Opening, OpeningKind, Plan, Selection, Tool, Wall, WallDraft } from '../types'
+import { TemplateForm } from './TemplateForm'
 import type { Editor } from './Canvas'
 import { NumberField, Section, Segmented, Toggle } from './Fields'
 import { CopyIcon, RotateLeftIcon, RotateRightIcon, TrashIcon } from './icons'
@@ -33,6 +35,8 @@ interface Props {
   onFinishDraft: () => void
   onQuickRoom: (w: number, h: number) => void
   onAddOpeningOnWall: (kind: OpeningKind, wallId: string) => void
+  onAddLabel: () => void
+  onLoadTemplate: (code: string) => boolean
 }
 
 export function Inspector(props: Props) {
@@ -50,24 +54,62 @@ export function Inspector(props: Props) {
     const w = o && plan.walls.find((x) => x.id === o.wallId)
     if (o && w) return <OpeningInspector o={o} w={w} {...props} />
   }
+  if (selection?.kind === 'label') {
+    const l = plan.labels.find((x) => x.id === selection.id)
+    if (l) return <LabelInspector l={l} {...props} />
+  }
   if (props.tool === 'wall') return <WallToolPanel {...props} />
   return <PlanPanel {...props} />
 }
 
-function TextName({ value, edit, onChange }: { value: string; edit: Editor; onChange: (v: string) => void }) {
+function TextName({
+  value,
+  edit,
+  onChange,
+  fieldKey,
+  label = '이름',
+}: {
+  value: string
+  edit: Editor
+  onChange: (v: string) => void
+  fieldKey?: string
+  label?: string
+}) {
   return (
-    <input
-      className="name-input"
-      value={value}
-      maxLength={40}
-      onFocus={() => edit.begin()}
-      onBlur={() => edit.commit()}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
-      }}
-      aria-label="이름"
-    />
+    <div data-field={fieldKey}>
+      <input
+        className="name-input"
+        value={value}
+        maxLength={40}
+        enterKeyHint="done"
+        onFocus={() => edit.begin()}
+        onBlur={() => edit.commit()}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+        }}
+        aria-label={label}
+      />
+    </div>
+  )
+}
+
+function LabelInspector({ l, edit, onDelete }: Props & { l: Label }) {
+  return (
+    <div className="inspector">
+      <h2 className="inspector-title">글자</h2>
+      <Section title="내용">
+        <TextName
+          value={l.text}
+          edit={edit}
+          fieldKey="label-text"
+          label="글자 내용"
+          onChange={(text) => edit.apply((p) => updateLabel(p, l.id, { text }))}
+        />
+        <p className="help">방 이름이나 메모를 적어요. 끌어서 옮길 수 있어요.</p>
+      </Section>
+      <DangerRow onDelete={onDelete} />
+    </div>
   )
 }
 
@@ -358,7 +400,20 @@ export function QuickRoom({ onQuickRoom }: { onQuickRoom: (w: number, h: number)
   )
 }
 
-function PlanPanel({ plan, rooms, tool, wallThickness, setWallThickness, snap, setSnap, showDims, setShowDims, onQuickRoom }: Props) {
+function PlanPanel({
+  plan,
+  rooms,
+  tool,
+  wallThickness,
+  setWallThickness,
+  snap,
+  setSnap,
+  showDims,
+  setShowDims,
+  onQuickRoom,
+  onAddLabel,
+  onLoadTemplate,
+}: Props) {
   const total = rooms.reduce((sum, r) => sum + r.area, 0)
   return (
     <div className="inspector">
@@ -385,6 +440,10 @@ function PlanPanel({ plan, rooms, tool, wallThickness, setWallThickness, snap, s
         )}
       </Section>
 
+      <Section title="템플릿">
+        <TemplateForm onLoad={onLoadTemplate} />
+      </Section>
+
       <Section title="크기로 방 추가">
         <QuickRoom onQuickRoom={onQuickRoom} />
         <p className="help">입력한 크기가 방 안쪽 치수가 되고, 벽 두께는 바깥으로 붙어요.</p>
@@ -395,6 +454,12 @@ function PlanPanel({ plan, rooms, tool, wallThickness, setWallThickness, snap, s
           <NumberField label="두께" value={wallThickness} min={1} max={100} suffix="cm" onCommit={setWallThickness} />
         </Section>
       )}
+
+      <Section title="글자">
+        <button type="button" className="btn btn-block-inline" onClick={onAddLabel}>
+          방 이름 추가
+        </button>
+      </Section>
 
       <Section title="보기">
         <div className="toggles">
