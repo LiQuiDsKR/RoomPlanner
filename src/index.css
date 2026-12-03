@@ -46,6 +46,7 @@ input {
 
 button {
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 :focus-visible {
@@ -359,6 +360,14 @@ button {
   white-space: nowrap;
 }
 
+.aim-chip {
+  min-width: 120px;
+  padding: 6px 10px;
+  text-align: center;
+  font-size: 15px;
+  box-shadow: 0 8px 18px -10px rgba(35, 43, 39, 0.5);
+}
+
 .length-chip kbd {
   margin-left: 6px;
   padding: 0 4px;
@@ -508,7 +517,8 @@ button {
 }
 
 .sheet-toggle,
-.quickbar {
+.action-bar,
+.step-btn {
   display: none;
 }
 
@@ -667,6 +677,25 @@ button {
   background: transparent;
   font-size: 14.5px;
   font-variant-numeric: tabular-nums;
+}
+
+.step-btn {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 100%;
+  margin: 0 -6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.step-btn:active {
+  color: var(--ink);
+  background: var(--chrome-2);
 }
 
 .field-box em {
@@ -1035,14 +1064,6 @@ button {
     cursor: pointer;
   }
 
-  .quickbar {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--line);
-  }
-
   .library-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -1060,5 +1081,161 @@ button {
 
   .empty-card {
     padding: 18px;
+  }
+}
+
+/* ---------- touch screens (any size) ---------- */
+
+@media (pointer: coarse) {
+  .step-btn {
+    display: inline-flex;
+  }
+
+  .field-box.has-steps input {
+    text-align: center;
+  }
+}
+
+/* ---------- phone: thumb-sized controls ---------- */
+
+@media (max-width: 760px) {
+  .step-btn {
+    display: inline-flex;
+  }
+
+  .field-box.has-steps input {
+    text-align: center;
+  }
+
+  .icon-btn {
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .plan-name,
+  .name-input,
+  .field-box input,
+  .quick-room input {
+    font-size: 16px; /* 16px or more stops iOS from zooming in on focus */
+  }
+
+  .tool {
+    font-size: 11px;
+  }
+
+  .field-box {
+    height: 44px;
+  }
+
+  .btn {
+    height: 44px;
+    font-size: 14px;
+  }
+
+  .btn-icon {
+    width: 44px;
+  }
+
+  .segmented button {
+    height: 38px;
+    font-size: 14px;
+  }
+
+  .swatches {
+    gap: 12px;
+  }
+
+  .swatches button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .panel {
+    max-height: 46dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .panel-tabs [role='tab'] {
+    min-height: 44px;
+  }
+
+  .help {
+    font-size: 13px;
+  }
+
+  .action-bar {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    padding: 6px 6px 4px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--chrome);
+    box-shadow: 0 12px 28px -14px rgba(35, 43, 39, 0.55);
+    z-index: 10;
+  }
+
+  .action-title {
+    margin: 0;
+    padding: 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .action-row-big {
+    display: flex;
+    gap: 2px;
+  }
+
+  .act {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 58px;
+    height: 52px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .act:active {
+    background: var(--chrome-2);
+  }
+
+  .act-danger {
+    color: var(--alert);
+  }
+
+  .stage.has-selection .scale-bar {
+    display: none;
+  }
+
+  .stage.has-selection .toast {
+    bottom: 100px;
+  }
+}
+
+@media (max-width: 360px) {
+  .act {
+    min-width: 50px;
+    padding: 0 3px;
   }
 }

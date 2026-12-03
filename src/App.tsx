@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { findCollisions } from './collisions'
 import { Canvas, MIN_SCALE, zoomAt, type Editor } from './components/Canvas'
-import { ChevronIcon, CopyIcon, RotateLeftIcon, RotateRightIcon, TrashIcon } from './components/icons'
+import { ActionBar } from './components/ActionBar'
+import { ChevronIcon } from './components/icons'
 import { Inspector, QuickRoom } from './components/Inspector'
 import { Library } from './components/Library'
 import { Toolbar } from './components/Toolbar'
@@ -18,14 +20,19 @@ import {
   pointAtLength,
   samePoint,
   snapToGrid,
+  mul,
+  openingCenterOffset,
+  wallDir,
   wallLength,
 } from './geometry'
 import { historyReducer, initHistory } from './history'
+import { isPhoneLayout } from './hooks'
 import {
   addFurniture,
   addOpening,
   addWalls,
   deleteSelection,
+  updateOpening,
   duplicateFurniture,
   makeFurniture,
   makeOpening,
@@ -69,6 +76,7 @@ export default function App() {
       apply: (fn) => dispatch({ type: 'apply', fn }),
       begin: () => dispatch({ type: 'begin' }),
       commit: () => dispatch({ type: 'commit' }),
+      cancel: () => dispatch({ type: 'cancel' }),
     }),
     [],
   )
@@ -124,13 +132,18 @@ export default function App() {
     }
   }, [viewport, fitTo])
 
-  // When the canvas is resized (panel opened on a phone, window resized), keep its center fixed.
+  // When the canvas is resized (panel opened on a phone, window resized), keep its center fixed,
+  // or bring the item being edited into view.
   const prevViewport = useRef(viewport)
+  const pendingFocus = useRef<Vec | null>(null)
   useEffect(() => {
     const prev = prevViewport.current
     prevViewport.current = viewport
     if (!prev.w || !prev.h || (prev.w === viewport.w && prev.h === viewport.h)) return
-    setView((v) => ({ ...v, tx: v.tx + (viewport.w - prev.w) / 2, ty: v.ty + (viewport.h - prev.h) / 2 }))
+    const focus = pendingFocus.current
+    pendingFocus.current = null
+    if (focus) setView((v) => ({ ...v, tx: viewport.w / 2 - focus.x * v.s, ty: viewport.h / 2 - focus.y * v.s }))
+    else setView((v) => ({ ...v, tx: v.tx + (viewport.w - prev.w) / 2, ty: v.ty + (viewport.h - prev.h) / 2 }))
   }, [viewport])
 
   const viewCenter = (): Vec => ({
@@ -261,6 +274,47 @@ export default function App() {
     setSelection({ kind: 'furniture', id })
   }
 
+  const selectionPoint = (): Vec | null => {
+    if (sel?.kind === 'furniture') {
+      const f = plan.furniture.find((x) => x.id === sel.id)
+      return f ? { x: f.x, y: f.y } : null
+    }
+    if (sel?.kind === 'wall') {
+      const w = plan.walls.find((x) => x.id === sel.id)
+      return w ? mul(add(w.a, w.b), 0.5) : null
+    }
+    if (sel?.kind === 'opening') {
+      const o = plan.openings.find((x) => x.id === sel.id)
+      const w = o && plan.walls.find((x) => x.id === o.wallId)
+      return o && w ? add(w.a, mul(wallDir(w), openingCenterOffset(o, w))) : null
+    }
+    return null
+  }
+
+  /** Open the properties panel; on a phone also focus a field and keep the item in view. */
+  const openEditor = (field?: string) => {
+    const wasOpen = sheetOpen
+    flushSync(() => {
+      setTab('inspector')
+      setSheetOpen(true)
+    })
+    if (field) {
+      // Focus inside the same tap so phones open the keyboard.
+      const input = document.querySelector<HTMLInputElement>(`[data-field="${field}"] input`)
+      input?.focus()
+    }
+    const p = selectionPoint()
+    if (!p || !isPhoneLayout()) return
+    if (wasOpen) setView((v) => ({ ...v, tx: viewport.w / 2 - p.x * v.s, ty: viewport.h / 2 - p.y * v.s }))
+    else pendingFocus.current = p
+  }
+
+  const flipDoor = (which: 'flipSide' | 'flipHinge') => {
+    if (sel?.kind !== 'opening') return
+    const o = plan.openings.find((x) => x.id === sel.id)
+    if (o) edit.apply((p) => updateOpening(p, o.id, { [which]: !o[which] }))
+  }
+
   const rotateSelected = (by: number) => {
     if (sel?.kind === 'furniture') edit.apply((p) => rotateFurniture(p, sel.id, by))
   }
@@ -382,6 +436,15 @@ export default function App() {
 
   const empty = plan.walls.length === 0 && plan.furniture.length === 0
   const inspectorLabel = sel ? '속성' : tool === 'wall' ? '벽 그리기' : '도면'
+  const selectionLabel = (() => {
+    if (sel?.kind === 'furniture') {
+      const f = plan.furniture.find((x) => x.id === sel.id)
+      return f ? `${f.name} 선택됨` : ''
+    }
+    if (sel?.kind === 'wall') return '벽 선택됨'
+    if (sel?.kind === 'opening') return '문 또는 창문 선택됨'
+    return ''
+  })()
 
   return (
     <div className="app">
@@ -410,7 +473,7 @@ export default function App() {
         onZoom={zoomBy}
       />
 
-      <main className="stage">
+      <main className={`stage${sel ? ' has-selection' : ''}`}>
         <Canvas
           plan={plan}
           view={view}
@@ -443,6 +506,21 @@ export default function App() {
             </div>
           </div>
         )}
+
+        <ActionBar
+          plan={plan}
+          selection={tool === 'select' ? sel : null}
+          onRotate={rotateSelected}
+          onDuplicate={duplicateSelected}
+          onDelete={deleteSelected}
+          onEdit={openEditor}
+          onAddOpening={onAddOpeningOnWall}
+          onFlipDoor={flipDoor}
+        />
+
+        <p className="sr-only" aria-live="polite">
+          {selectionLabel}
+        </p>
 
         {toast && (
           <div className="toast" role="status" key={toast.id}>
@@ -495,23 +573,6 @@ export default function App() {
             <ChevronIcon up={!sheetOpen} />
           </button>
         </div>
-
-        {sel?.kind === 'furniture' && (
-          <div className="quickbar">
-            <button type="button" className="btn btn-icon" onClick={() => rotateSelected(-90)} aria-label="왼쪽으로 90도 회전">
-              <RotateLeftIcon />
-            </button>
-            <button type="button" className="btn btn-icon" onClick={() => rotateSelected(90)} aria-label="오른쪽으로 90도 회전">
-              <RotateRightIcon />
-            </button>
-            <button type="button" className="btn btn-icon" onClick={duplicateSelected} aria-label="복제">
-              <CopyIcon />
-            </button>
-            <button type="button" className="btn btn-icon btn-danger" onClick={deleteSelected} aria-label="삭제">
-              <TrashIcon />
-            </button>
-          </div>
-        )}
 
         <div className="panel-body">
           {tab === 'library' ? (

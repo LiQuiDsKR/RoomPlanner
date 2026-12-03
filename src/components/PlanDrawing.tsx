@@ -28,6 +28,8 @@ interface Props {
   showDims: boolean
   collisions: Set<string>
   interactive: boolean
+  /** Minimum on-screen thickness (px) of wall and opening hit areas. */
+  hitPx?: number
 }
 
 const NS = 'non-scaling-stroke' as const
@@ -39,7 +41,7 @@ function uprightAngle(deg: number) {
   return a > 90 && a <= 270 ? a - 180 : a
 }
 
-export const PlanDrawing = memo(function PlanDrawing({ plan, s, showDims, collisions, interactive }: Props) {
+export const PlanDrawing = memo(function PlanDrawing({ plan, s, showDims, collisions, interactive, hitPx = 16 }: Props) {
   const rooms = useMemo(() => findRooms(plan.walls), [plan.walls])
   const polygons = useMemo(() => plan.walls.map((w) => ({ w, poly: wallPolygon(w, plan.walls) })), [plan.walls])
   const wallById = useMemo(() => new Map(plan.walls.map((w) => [w.id, w])), [plan.walls])
@@ -102,7 +104,7 @@ export const PlanDrawing = memo(function PlanDrawing({ plan, s, showDims, collis
             x2={w.b.x}
             y2={w.b.y}
             stroke="transparent"
-            strokeWidth={Math.max(w.thickness, 16 / s)}
+            strokeWidth={Math.max(w.thickness, hitPx / s)}
             data-kind="wall"
             data-id={w.id}
           />
@@ -110,7 +112,7 @@ export const PlanDrawing = memo(function PlanDrawing({ plan, s, showDims, collis
 
       {plan.openings.map((o) => {
         const w = wallById.get(o.wallId)
-        return w ? <OpeningMark key={o.id} o={o} w={w} s={s} /> : null
+        return w ? <OpeningMark key={o.id} o={o} w={w} s={s} hitPx={hitPx} /> : null
       })}
 
       {showDims && plan.walls.map((w) => <WallDimension key={`dim-${w.id}`} w={w} s={s} />)}
@@ -180,14 +182,14 @@ function FurnitureItem({ f, s, colliding }: { f: Furniture; s: number; colliding
   )
 }
 
-function OpeningMark({ o, w, s }: { o: Opening; w: Wall; s: number }) {
+function OpeningMark({ o, w, s, hitPx }: { o: Opening; w: Wall; s: number; hitPx: number }) {
   const off = openingCenterOffset(o, w)
   const c = add(w.a, mul(wallDir(w), off))
   const [lo, hi] = wallSpan(w)
   const hw = Math.min(o.width, wallLength(w)) / 2
   const width = hw * 2
   const pad = 0.8
-  const hit = Math.max(hi - lo + 8, 18 / s)
+  const hit = Math.max(hi - lo + 8, (hitPx + 2) / s)
 
   let body
   if (o.kind === 'door') {

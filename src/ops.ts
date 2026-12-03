@@ -52,10 +52,17 @@ export function translateWall(plan: Plan, wallId: string, delta: Vec): Plan {
   return { ...plan, walls: plan.walls.map((x) => ({ ...x, a: shift(x.a), b: shift(x.b) })) }
 }
 
+/**
+ * Change a wall's length keeping its start fixed. If another wall is attached at
+ * the end, that wall is pushed along with it, so a rectangle stays a rectangle.
+ */
 export function setWallLength(plan: Plan, wallId: string, length: number): Plan {
   const w = plan.walls.find((x) => x.id === wallId)
   if (!w || length <= 0) return plan
-  return moveEndpoint(plan, wallId, 'b', add(w.a, mul(wallDir(w), length)))
+  const newB = add(w.a, mul(wallDir(w), length))
+  const next = plan.walls.find((o) => o.id !== w.id && (samePoint(o.a, w.b) || samePoint(o.b, w.b)))
+  if (next) return translateWall(plan, next.id, sub(newB, w.b))
+  return moveEndpoint(plan, wallId, 'b', newB)
 }
 
 export function setWallAngle(plan: Plan, wallId: string, deg: number): Plan {

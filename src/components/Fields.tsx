@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { formatCm } from '../geometry'
+import { MinusIcon, PlusIcon } from './icons'
 
 interface NumberFieldProps {
   label: string
@@ -8,10 +9,23 @@ interface NumberFieldProps {
   suffix?: string
   min?: number
   max?: number
+  /** Shows minus and plus buttons on touch layouts. */
+  step?: number
+  /** Lets other UI focus this field: data-field attribute. */
+  fieldKey?: string
 }
 
 /** Numeric input that commits on Enter or blur, so typing does not flood the undo history. */
-export function NumberField({ label, value, onCommit, suffix, min = -Infinity, max = Infinity }: NumberFieldProps) {
+export function NumberField({
+  label,
+  value,
+  onCommit,
+  suffix,
+  min = -Infinity,
+  max = Infinity,
+  step,
+  fieldKey,
+}: NumberFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? formatCm(value)
 
@@ -25,12 +39,34 @@ export function NumberField({ label, value, onCommit, suffix, min = -Infinity, m
     }
   }
 
+  const nudge = (dir: 1 | -1) => {
+    if (!step) return
+    const next = Math.min(max, Math.max(min, Math.round((value + dir * step) * 100) / 100))
+    setDraft(null)
+    if (next !== value) onCommit(next)
+  }
+
   return (
-    <label className="field">
+    <label className="field" data-field={fieldKey}>
       <span className="field-label">{label}</span>
-      <span className="field-box">
+      <span className={`field-box${step ? ' has-steps' : ''}`}>
+        {step && (
+          <button
+            type="button"
+            className="step-btn"
+            aria-label={`${label} ${step}${suffix ?? ''} 줄이기`}
+            onClick={(e) => {
+              e.preventDefault()
+              nudge(-1)
+            }}
+          >
+            <MinusIcon />
+          </button>
+        )}
         <input
           inputMode="decimal"
+          enterKeyHint="done"
+          aria-label={suffix ? `${label} (${suffix})` : label}
           value={text}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => setDraft(e.target.value)}
@@ -46,6 +82,19 @@ export function NumberField({ label, value, onCommit, suffix, min = -Infinity, m
           }}
         />
         {suffix && <em>{suffix}</em>}
+        {step && (
+          <button
+            type="button"
+            className="step-btn"
+            aria-label={`${label} ${step}${suffix ?? ''} 늘리기`}
+            onClick={(e) => {
+              e.preventDefault()
+              nudge(1)
+            }}
+          >
+            <PlusIcon />
+          </button>
+        )}
       </span>
     </label>
   )

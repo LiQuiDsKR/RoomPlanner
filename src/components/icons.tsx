@@ -162,3 +162,20 @@ export function Logo() {
     </svg>
   )
 }
+
+export const EditIcon = () => (
+  <Icon size={18}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </Icon>
+)
+
+export const FlipIcon = ({ horizontal }: { horizontal?: boolean }) => (
+  <Icon size={18}>
+    {horizontal ? (
+      <path d="M4 8h16l-4-4M20 16H4l4 4" />
+    ) : (
+      <path d="M8 4v16l-4-4M16 20V4l4 4" />
+    )}
+  </Icon>
+)

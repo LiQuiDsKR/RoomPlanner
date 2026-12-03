@@ -34,12 +34,15 @@ import {
 import { moveEndpoint, translateWall, updateFurniture, updateOpening } from '../ops'
 import { COBALT, FLOOR, INK } from '../palette'
 import type { OpeningKind, Plan, Selection, Tool, Vec, View, Wall, WallDraft } from '../types'
+import { useCoarsePointer } from '../hooks'
 import { PlanDrawing } from './PlanDrawing'
 
 export interface Editor {
   apply: (fn: (p: Plan) => Plan) => void
   begin: () => void
   commit: () => void
+  /** Drop the edit in progress and restore the plan from before it began. */
+  cancel: () => void
 }
 
 export const MIN_SCALE = 0.05
@@ -55,7 +58,7 @@ type Hit = { kind: string; id: string } | null
 
 type Drag =
   | { kind: 'tap'; start: Vec; startView: View; moved: boolean; alt: boolean; panOnly: boolean; hit: Hit }
-  | { kind: 'furniture'; id: string; startWorld: Vec; startScreen: Vec; orig: Vec; moved: boolean }
+  | { kind: 'furniture'; id: string; startWorld: Vec; startScreen: Vec; orig: Vec; moved: boolean; touch: boolean }
   | { kind: 'rotate'; id: string; center: Vec }
   | { kind: 'wall'; id: string; startWorld: Vec; startScreen: Vec; base: Plan; moved: boolean }
   | { kind: 'endpoint'; id: string; end: 'a' | 'b'; base: Plan; fixed: Vec; from: Vec }
@@ -63,6 +66,7 @@ type Drag =
   | { kind: 'room'; start: Vec }
   | { kind: 'measure'; start: Vec }
   | { kind: 'pinch'; startDist: number; startMid: Vec; startView: View }
+  | { kind: 'aim' }
 
 const EDIT_DRAGS = new Set(['furniture', 'rotate', 'wall', 'endpoint', 'opening'])
 
@@ -98,6 +102,12 @@ const HINTS: Partial<Record<Tool, string>> = {
   door: '문을 달 벽을 누르세요.',
   window: '창문을 달 벽을 누르세요.',
   measure: '두 점 사이를 끌어서 거리를 재요.',
+}
+
+const TOUCH_HINTS: Partial<Record<Tool, string>> = {
+  ...HINTS,
+  room: '한 손가락으로 끌어서 사각형 방을 그려요. 화면 이동은 두 손가락으로.',
+  measure: '한 손가락으로 끌어서 거리를 재요. 화면 이동은 두 손가락으로.',
 }
 
 export function Canvas(props: Props) {
@@ -143,6 +153,12 @@ export function Canvas(props: Props) {
   const [ghost, setGhost] = useState<{ wallId: string; along: number } | null>(null)
   const [lastTool, setLastTool] = useState(tool)
   const [size, setSize] = useState({ w: 0, h: 0 })
+  const [aiming, setAiming] = useState(false)
+  const coarse = useCoarsePointer()
+  /** On-screen pixel sizes for handles and hit areas. */
+  const ui = coarse
+    ? { handle: 10, handleHit: 24, rotateGap: 40, magnet: 18, hit: 28 }
+    : { handle: 7, handleHit: 12, rotateGap: 28, magnet: 10, hit: 16 }
 
   // Tool switch clears tool-specific previews.
   if (lastTool !== tool) {
@@ -219,7 +235,7 @@ export function Canvas(props: Props) {
 
   const magnetPoint = (p: Vec, candidates: Vec[], skip?: Vec): Vec | null => {
     let best: Vec | null = null
-    let bd = 10 / viewRef.current.s
+    let bd = ui.magnet / viewRef.current.s
     for (const q of candidates) {
       if (skip && samePoint(q, skip)) continue
       const dd = dist(p, q)
@@ -262,8 +278,10 @@ export function Canvas(props: Props) {
 
   const startPinch = () => {
     const d = drag.current
-    if (d && EDIT_DRAGS.has(d.kind)) edit.commit()
+    // A second finger means zoom: undo whatever the first finger started moving.
+    if (d && EDIT_DRAGS.has(d.kind)) edit.cancel()
     setRoomDrag(null)
+    setAiming(false)
     const [p1, p2] = [...pointers.current.values()]
     drag.current = {
       kind: 'pinch',
@@ -329,9 +347,27 @@ export function Canvas(props: Props) {
         if (f) {
           onSelect({ kind: 'furniture', id: f.id })
           edit.begin()
-          drag.current = { kind: 'furniture', id: f.id, startWorld: world, startScreen: sp, orig: { x: f.x, y: f.y }, moved: false }
+          drag.current = {
+            kind: 'furniture',
+            id: f.id,
+            startWorld: world,
+            startScreen: sp,
+            orig: { x: f.x, y: f.y },
+            moved: false,
+            touch: e.pointerType === 'touch',
+          }
           return
         }
+      }
+      // On touch, walls and openings must be selected before they can be dragged,
+      // so a one-finger pan that starts on a wall does not move it.
+      const touchLocked =
+        e.pointerType === 'touch' &&
+        (hit?.kind === 'wall' || hit?.kind === 'opening') &&
+        !(selection?.kind === hit.kind && selection.id === hit.id)
+      if (touchLocked) {
+        drag.current = tap(false)
+        return
       }
       if (hit?.kind === 'opening') {
         const o = plan.openings.find((x) => x.id === hit.id)
@@ -366,7 +402,16 @@ export function Canvas(props: Props) {
       setMeasure([p, p])
       return
     }
-    // wall, door, window: a tap acts, a drag pans
+    if (tool === 'wall' && e.pointerType !== 'mouse') {
+      // Touch: the point follows the finger and is placed on release.
+      const p = wallCursor(world, false)
+      setCursor(p)
+      cursorRef.current = p
+      setAiming(true)
+      drag.current = { kind: 'aim' }
+      return
+    }
+    // wall (mouse), door, window: a tap acts, a drag pans
     drag.current = tap(false)
   }
 
@@ -409,8 +454,10 @@ export function Canvas(props: Props) {
         setView({ ...d.startView, tx: d.startView.tx + sp.x - d.start.x, ty: d.startView.ty + sp.y - d.start.y })
         return
       }
+      case 'aim':
+        return
       case 'furniture': {
-        if (!d.moved && dist(sp, d.startScreen) < 3) return
+        if (!d.moved && dist(sp, d.startScreen) < (d.touch ? 6 : 3)) return
         d.moved = true
         const f = planRef.current.furniture.find((x) => x.id === d.id)
         if (!f) return
@@ -471,7 +518,11 @@ export function Canvas(props: Props) {
   }
 
   const handleTap = (world: Vec, alt: boolean, hit: Hit) => {
-    if (tool === 'select') onSelect(null)
+    if (tool === 'select') {
+      if (hit && (hit.kind === 'wall' || hit.kind === 'opening' || hit.kind === 'furniture')) {
+        onSelect({ kind: hit.kind, id: hit.id })
+      } else onSelect(null)
+    }
     else if (tool === 'wall') onWallPoint(wallCursor(world, alt))
     else if (tool === 'door' || tool === 'window') {
       if (hit?.kind === 'opening') {
@@ -494,6 +545,11 @@ export function Canvas(props: Props) {
     drag.current = null
     setPanning(false)
     const world = toWorld(screenPoint(e))
+    if (d.kind === 'aim') {
+      setAiming(false)
+      if (e.type === 'pointerup') onWallPoint(wallCursor(world, false))
+      return
+    }
     if (EDIT_DRAGS.has(d.kind)) {
       edit.commit()
       return
@@ -551,10 +607,14 @@ export function Canvas(props: Props) {
     tool === 'wall'
       ? draft
         ? draft.wallIds.length === 0
-          ? '다음 점을 누르세요. 숫자를 입력하고 Enter를 누르면 그 길이로 그려져요.'
+          ? coarse
+            ? '끌어서 다음 점을 맞추고 손을 떼세요. 정확한 길이는 아래 패널에서 입력해요.'
+            : '다음 점을 누르세요. 숫자를 입력하고 Enter를 누르면 그 길이로 그려져요.'
           : `벽 ${draft.wallIds.length}개. 시작점을 누르면 방이 닫혀요.`
-        : '시작점을 누르세요. 이어서 누르는 곳까지 벽이 그려져요.'
-      : HINTS[tool]
+        : coarse
+          ? '끌어서 시작점을 맞추고 손을 떼세요. 화면 이동은 두 손가락으로.'
+          : '시작점을 누르세요. 이어서 누르는 곳까지 벽이 그려져요.'
+      : (coarse ? TOUCH_HINTS : HINTS)[tool]
 
   const classes = ['canvas', `tool-${tool}`]
   if (panning) classes.push('is-panning')
@@ -564,6 +624,9 @@ export function Canvas(props: Props) {
     <div
       ref={wrapRef}
       className={classes.join(' ')}
+      role="application"
+      aria-label="도면 편집 화면"
+      aria-roledescription="캔버스"
       style={gridStyle}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -583,7 +646,7 @@ export function Canvas(props: Props) {
     >
       <svg className="canvas-svg" width="100%" height="100%">
         <g transform={`translate(${view.tx} ${view.ty}) scale(${s})`}>
-          <PlanDrawing plan={plan} s={s} showDims={showDims} collisions={collisions} interactive />
+          <PlanDrawing plan={plan} s={s} showDims={showDims} collisions={collisions} interactive hitPx={ui.hit} />
 
           <g className="overlay">
             {selWall && (
@@ -600,19 +663,18 @@ export function Canvas(props: Props) {
             {selWall &&
               tool === 'select' &&
               (['a', 'b'] as const).map((end) => (
-                <circle
-                  key={end}
-                  className="handle"
-                  cx={selWall[end].x}
-                  cy={selWall[end].y}
-                  r={7 / s}
-                  fill="#FFFFFF"
-                  stroke={COBALT}
-                  strokeWidth={2}
-                  vectorEffect={NS}
-                  data-kind="endpoint"
-                  data-end={end}
-                />
+                <g key={end} className="handle" data-kind="endpoint" data-end={end}>
+                  <circle cx={selWall[end].x} cy={selWall[end].y} r={ui.handleHit / s} fill="transparent" />
+                  <circle
+                    cx={selWall[end].x}
+                    cy={selWall[end].y}
+                    r={ui.handle / s}
+                    fill="#FFFFFF"
+                    stroke={COBALT}
+                    strokeWidth={2}
+                    vectorEffect={NS}
+                  />
+                </g>
               ))}
 
             {selOpening && selOpeningWall && (
@@ -638,23 +700,31 @@ export function Canvas(props: Props) {
                       x1={0}
                       y1={-selFurniture.d / 2 - 4 / s}
                       x2={0}
-                      y2={-selFurniture.d / 2 - 28 / s}
+                      y2={-selFurniture.d / 2 - (ui.rotateGap - ui.handle) / s}
                       stroke={COBALT}
                       strokeWidth={1.5}
                       vectorEffect={NS}
                       pointerEvents="none"
                     />
-                    <circle
-                      className="handle rotate-handle"
-                      cx={0}
-                      cy={-selFurniture.d / 2 - 28 / s}
-                      r={8 / s}
-                      fill="#FFFFFF"
-                      stroke={COBALT}
-                      strokeWidth={2}
-                      vectorEffect={NS}
-                      data-kind="rotate"
-                    />
+                    <g className="handle rotate-handle" data-kind="rotate">
+                      <circle cx={0} cy={-selFurniture.d / 2 - ui.rotateGap / s} r={ui.handleHit / s} fill="transparent" />
+                      <circle
+                        cx={0}
+                        cy={-selFurniture.d / 2 - ui.rotateGap / s}
+                        r={(ui.handle + 1) / s}
+                        fill="#FFFFFF"
+                        stroke={COBALT}
+                        strokeWidth={2}
+                        vectorEffect={NS}
+                      />
+                      <path
+                        d={rotateGlyph(-selFurniture.d / 2 - ui.rotateGap / s, (ui.handle - 3) / s)}
+                        fill="none"
+                        stroke={COBALT}
+                        strokeWidth={1.4}
+                        vectorEffect={NS}
+                      />
+                    </g>
                   </>
                 )}
               </g>
@@ -692,6 +762,18 @@ export function Canvas(props: Props) {
               그리기 끝내기
             </button>
           )}
+        </div>
+      )}
+
+      {tool === 'wall' && aiming && cursor && (
+        <div
+          className="length-chip aim-chip"
+          style={{
+            left: clamp(cursor.x * s + view.tx - 60, 8, Math.max(8, size.w - 128)),
+            top: Math.max(8, cursor.y * s + view.ty - 92),
+          }}
+        >
+          {draft ? `${formatCm(dist(draft.last, cursor))} cm` : '시작점'}
         </div>
       )}
 
@@ -809,4 +891,14 @@ function Crosshair({ p, s }: { p: Vec; s: number }) {
       <path d={`M ${p.x - r * 1.8} ${p.y} H ${p.x - r} M ${p.x + r} ${p.y} H ${p.x + r * 1.8} M ${p.x} ${p.y - r * 1.8} V ${p.y - r} M ${p.x} ${p.y + r} V ${p.y + r * 1.8}`} stroke={COBALT} strokeWidth={1.2} vectorEffect={NS} />
     </g>
   )
+}
+
+/** Small circular arrow drawn inside the rotate handle. */
+function rotateGlyph(cy: number, r: number) {
+  const a0 = -Math.PI * 0.85
+  const a1 = Math.PI * 0.45
+  const p0 = { x: Math.cos(a0) * r, y: cy + Math.sin(a0) * r }
+  const p1 = { x: Math.cos(a1) * r, y: cy + Math.sin(a1) * r }
+  const tip = r * 0.55
+  return `M ${p0.x} ${p0.y} A ${r} ${r} 0 1 1 ${p1.x} ${p1.y} M ${p1.x} ${p1.y} l ${tip} ${-tip * 0.2} M ${p1.x} ${p1.y} l ${tip * 0.1} ${-tip}`
 }

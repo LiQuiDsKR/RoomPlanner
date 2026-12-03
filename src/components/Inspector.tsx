@@ -92,14 +92,14 @@ function FurnitureInspector({ f, edit, collisions, onDelete, onDuplicate }: Prop
 
       <Section title="크기">
         <div className="field-grid">
-          <NumberField label="가로" value={f.w} min={5} max={2000} suffix="cm" onCommit={(w) => set({ w })} />
-          <NumberField label="세로" value={f.d} min={5} max={2000} suffix="cm" onCommit={(d) => set({ d })} />
+          <NumberField label="가로" value={f.w} min={5} max={2000} step={5} suffix="cm" fieldKey="furniture-w" onCommit={(w) => set({ w })} />
+          <NumberField label="세로" value={f.d} min={5} max={2000} step={5} suffix="cm" onCommit={(d) => set({ d })} />
         </div>
       </Section>
 
       <Section title="회전">
         <div className="field-grid field-grid-rotate">
-          <NumberField label="각도" value={f.rotation} suffix="°" onCommit={(rotation) => set({ rotation })} />
+          <NumberField label="각도" value={f.rotation} step={15} suffix="°" onCommit={(rotation) => set({ rotation })} />
           <button type="button" className="btn btn-icon" onClick={() => set({ rotation: f.rotation - 90 })} aria-label="왼쪽으로 90도 회전">
             <RotateLeftIcon />
           </button>
@@ -111,8 +111,8 @@ function FurnitureInspector({ f, edit, collisions, onDelete, onDuplicate }: Prop
 
       <Section title="위치">
         <div className="field-grid">
-          <NumberField label="X" value={f.x} suffix="cm" onCommit={(x) => set({ x })} />
-          <NumberField label="Y" value={f.y} suffix="cm" onCommit={(y) => set({ y })} />
+          <NumberField label="X" value={f.x} step={5} suffix="cm" onCommit={(x) => set({ x })} />
+          <NumberField label="Y" value={f.y} step={5} suffix="cm" onCommit={(y) => set({ y })} />
         </div>
       </Section>
 
@@ -159,7 +159,9 @@ function WallInspector({ w, edit, onDelete, onAddOpeningOnWall }: Props & { w: W
             value={wallLength(w)}
             min={1}
             max={10000}
+            step={5}
             suffix="cm"
+            fieldKey="wall-length"
             onCommit={(n) => edit.apply((p) => setWallLength(p, w.id, n))}
           />
           <NumberField
@@ -167,6 +169,7 @@ function WallInspector({ w, edit, onDelete, onAddOpeningOnWall }: Props & { w: W
             value={w.thickness}
             min={1}
             max={100}
+            step={1}
             suffix="cm"
             onCommit={(thickness) => edit.apply((p) => updateWall(p, w.id, { thickness }))}
           />
@@ -177,7 +180,7 @@ function WallInspector({ w, edit, onDelete, onAddOpeningOnWall }: Props & { w: W
             onCommit={(deg) => edit.apply((p) => setWallAngle(p, w.id, deg))}
           />
         </div>
-        <p className="help">길이를 바꾸면 벽의 끝점이 움직이고, 이어진 벽도 같이 따라와요.</p>
+        <p className="help">길이를 바꾸면 끝 쪽에 이어진 벽이 함께 밀려서 방 모양이 유지돼요.</p>
       </Section>
 
       <Section title="두께 방향">
@@ -226,12 +229,22 @@ function OpeningInspector({ o, w, edit, onDelete }: Props & { o: Opening; w: Wal
       </Section>
       <Section title="치수">
         <div className="field-grid">
-          <NumberField label="폭" value={o.width} min={20} max={Math.max(20, L)} suffix="cm" onCommit={(width) => set({ width })} />
+          <NumberField
+            label="폭"
+            value={o.width}
+            min={20}
+            max={Math.max(20, L)}
+            step={5}
+            suffix="cm"
+            fieldKey="opening-width"
+            onCommit={(width) => set({ width })}
+          />
           <NumberField
             label="벽 끝에서"
             value={fromStart}
             min={0}
             max={Math.max(0, L - o.width)}
+            step={5}
             suffix="cm"
             onCommit={(n) => set({ offset: n + o.width / 2 })}
           />
