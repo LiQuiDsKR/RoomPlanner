@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Editor } from './Canvas'
-import { FileIcon, FitIcon, Logo, RedoIcon, UndoIcon } from './icons'
+import { promptInstall, useInstallState } from '../pwa'
+import { FileIcon, FitIcon, InstallIcon, Logo, RedoIcon, UndoIcon } from './icons'
 import { TemplateForm } from './TemplateForm'
 
 interface Props {
@@ -17,12 +18,26 @@ interface Props {
   onSaveJSON: () => void
   onSaveImage: () => void
   onLoadTemplate: (code: string) => boolean
+  onInstalled: () => void
 }
 
 export function TopBar(props: Props) {
   const { name, edit, onRename, canUndo, canRedo, onUndo, onRedo, onFit } = props
   const [menuOpen, setMenuOpen] = useState(false)
   const [showTemplate, setShowTemplate] = useState(false)
+  const [showInstallHelp, setShowInstallHelp] = useState(false)
+  const install = useInstallState()
+
+  const startInstall = async () => {
+    if (install.canPrompt) {
+      setMenuOpen(false)
+      if (await promptInstall()) props.onInstalled()
+      return
+    }
+    // No browser prompt available: explain how to add it by hand.
+    setMenuOpen(true)
+    setShowInstallHelp(true)
+  }
   const menuRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -77,6 +92,12 @@ export function TopBar(props: Props) {
         <button type="button" className="icon-btn" onClick={onFit} title="도면 전체 보기" aria-label="도면 전체 보기">
           <FitIcon />
         </button>
+        {install.canPrompt && (
+          <button type="button" className="icon-btn install-btn" onClick={startInstall} title="앱으로 설치">
+            <InstallIcon />
+            <span className="install-label">앱 설치</span>
+          </button>
+        )}
 
         <div className="menu" ref={menuRef}>
           <button
@@ -87,6 +108,7 @@ export function TopBar(props: Props) {
             onClick={() => {
               setMenuOpen((v) => !v)
               setShowTemplate(false)
+              setShowInstallHelp(false)
             }}
           >
             <FileIcon />
@@ -127,7 +149,31 @@ export function TopBar(props: Props) {
               <button type="button" role="menuitem" onClick={run(props.onSaveImage)}>
                 이미지로 저장 (.png)
               </button>
-              <p className="menu-note">작업 내용은 이 브라우저에 자동 저장돼요.</p>
+              {!install.installed && (
+                <>
+                  <hr />
+                  <button type="button" role="menuitem" aria-expanded={showInstallHelp} onClick={startInstall}>
+                    앱으로 설치
+                  </button>
+                  {showInstallHelp && (
+                    <div className="menu-help">
+                      {install.iosManual ? (
+                        <p>
+                          Safari에서 아래쪽 <strong>공유</strong> 버튼을 누르고 <strong>홈 화면에 추가</strong>를 고르세요.
+                        </p>
+                      ) : (
+                        <p>
+                          Chrome이나 Edge 주소창 오른쪽의 설치 아이콘, 또는 브라우저 메뉴의 <strong>앱 설치</strong>를
+                          누르세요. 삼성 인터넷은 메뉴의 <strong>현재 페이지 추가</strong>에서 홈 화면에 추가해요.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+              <p className="menu-note">
+                작업 내용은 이 브라우저에 자동 저장돼요. 설치한 앱은 인터넷 없이도 열려요.
+              </p>
             </div>
           )}
         </div>

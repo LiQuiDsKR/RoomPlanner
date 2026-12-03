@@ -487,6 +487,7 @@ export default function App() {
         onSaveJSON={() => downloadPlanJSON(plan)}
         onSaveImage={saveImage}
         onLoadTemplate={loadTemplate}
+        onInstalled={() => notify('앱을 설치했어요. 홈 화면이나 앱 목록에서 RoomPlanner를 여세요.')}
       />
 
       <Toolbar
